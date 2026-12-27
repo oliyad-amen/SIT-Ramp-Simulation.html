@@ -1,0 +1,817 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Lecture Hall 09 Ramp</title>
+<meta name="claude:search" content="Interactive 3D model of a university lecture hall building with a tiled wheelchair ramp at the entrance, granite stairs, a red colonnade, a tall glass and terracotta block, lawn, trees and a road. Orbit, zoom and pan the scene, jump to front, side and top views, move the sun, and watch a wheelchair roll up the ramp. Also toggles estimated dimension lines. Looks like a small architectural walkthrough viewer.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+  /* Layout: slim header, a 3D stage that takes the remaining height, one toolbar underneath. */
+  :root {
+    --bg: #eceff0;
+    --fg: #1b2225;
+    --muted: #586469;
+    --panel: #f8f9f9;
+    --line: #cdd4d7;
+    --accent: #a8412f;
+    --accent-fg: #ffffff;
+    --sky-top: #aecbe3;
+    --sky-bot: #e6dccd;
+    --font-head: 'Space Grotesk', system-ui, sans-serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111619; --fg: #e8ecee; --muted: #98a4a9; --panel: #1a2125; --line: #2b363b;
+      --accent: #e8927f; --accent-fg: #1a0f0c; --sky-top: #1a2a3b; --sky-bot: #4a4540;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111619; --fg: #e8ecee; --muted: #98a4a9; --panel: #1a2125; --line: #2b363b;
+    --accent: #e8927f; --accent-fg: #1a0f0c; --sky-top: #1a2a3b; --sky-bot: #4a4540;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/1.45 var(--font-body);
+  }
+  .page {
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-block: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+  h1 {
+    margin: 0;
+    font: 600 22px/1.2 var(--font-head);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .hint { margin: 0; color: var(--muted); font-size: 13px; min-width: 0; }
+  .stage {
+    position: relative;
+    flex: 1;
+    min-height: 360px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    background: linear-gradient(var(--sky-top), var(--sky-bot) 62%);
+  }
+  canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+    outline: none;
+  }
+  canvas:active { cursor: grabbing; }
+  canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+  .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .dim {
+    position: absolute; left: 0; top: 0;
+    padding: 3px 8px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--fg);
+    font: 600 12px/1.3 var(--font-body);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    will-change: transform;
+  }
+  .note {
+    position: absolute; left: 10px; bottom: 8px; right: 10px;
+    font-size: 11px; color: var(--muted);
+    text-shadow: 0 0 6px var(--sky-bot);
+    pointer-events: none;
+  }
+  .fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  button {
+    font: 500 13px/1 var(--font-body);
+    color: var(--fg);
+    background: transparent;
+    border: 0;
+    min-height: 40px;
+    padding: 0 14px;
+    cursor: pointer;
+  }
+  .seg button + button { border-left: 1px solid var(--line); }
+  button:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+  button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .chip { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .sun { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .sun label { font-weight: 500; font-size: 13px; }
+  .sun output { min-width: 5.2ch; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+  input[type="range"] { width: 130px; max-width: 34vw; accent-color: var(--accent); }
+  @media (max-width: 520px) {
+    h1 { font-size: 19px; }
+    .stage { min-height: 420px; }
+    button { padding: 0 12px; }
+  }
+</style>
+
+<div class="page">
+  <header>
+    <h1>Lecture Hall 09 Ramp</h1>
+    <p class="hint">Drag to orbit. Scroll or pinch to zoom. Right-drag or two fingers to pan.</p>
+  <div class="seg" role="group" aria-label="Mode" style="margin-left:auto"><button type="button" id="m3" aria-pressed="true">3D</button><button type="button" id="m2" aria-pressed="false">2D mode</button></div>
+  </header>
+
+  <div class="stage" id="stage">
+    <canvas id="c" tabindex="0" aria-label="Interactive 3D model of the entrance ramp, stairs and facade"></canvas>
+    <div class="labels" id="labels"></div>
+    <div class="note">Modeled from five site photos. Proportions and dimensions are estimates, not survey data.</div>
+  </div>
+
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Camera view">
+      <button type="button" data-view="building" aria-pressed="true">Building</button>
+      <button type="button" data-view="ramp" aria-pressed="false">Ramp</button>
+      <button type="button" data-view="front" aria-pressed="false">Front</button>
+      <button type="button" data-view="side" aria-pressed="false">Side</button>
+      <button type="button" data-view="top" aria-pressed="false">Top</button>
+    </div>
+    <div class="chip"><button type="button" id="tgChair" aria-pressed="true">Wheelchair</button></div>
+    <div class="chip"><button type="button" id="tgDims" aria-pressed="false">Dimensions</button></div>
+    <div class="sun">
+      <label for="sun">Sun</label>
+      <input type="range" id="sun" min="0" max="100" value="72">
+      <output id="sunOut" for="sun">4:00 pm</output>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  var T = window.THREE;
+  var stage = document.getElementById('stage');
+  var canvas = document.getElementById('c');
+  var labelsEl = document.getElementById('labels');
+
+  if (!T) { showFallback('The 3D library could not be loaded.'); return; }
+
+  var renderer;
+  try {
+    renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  } catch (err) { showFallback('This browser could not start WebGL, which the 3D model needs.'); return; }
+
+  function showFallback(msg) {
+    var d = document.createElement('div');
+    d.className = 'fallback'; d.textContent = msg; stage.appendChild(d);
+  }
+
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  renderer.outputEncoding = T.sRGBEncoding;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.setClearColor(0x000000, 0);
+
+  var scene = new T.Scene();
+  scene.fog = new T.Fog(0xe6dccd, 80, 210);
+  var camera = new T.PerspectiveCamera(38, 1, 0.1, 300);
+
+  /* ---------- helpers ---------- */
+  function lin(hex) { return new T.Color(hex).convertSRGBToLinear(); }
+  function mat(hex, o) {
+    return new T.MeshStandardMaterial(Object.assign({ color: lin(hex), roughness: 0.9, metalness: 0 }, o || {}));
+  }
+  function rng(seed) {
+    return function () {
+      seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+      var t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function canvasTex(w, h, draw, rx, ry) {
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    var t = new T.CanvasTexture(c);
+    t.encoding = T.sRGBEncoding;
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    if (rx) t.repeat.set(rx, ry || rx);
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    return t;
+  }
+
+  var root = new T.Group(); scene.add(root);
+  function boxE(x0, x1, y0, y1, z0, z1, m) {
+    var mesh = new T.Mesh(new T.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m);
+    mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    root.add(mesh); return mesh;
+  }
+
+  /* ---------- dimensions (estimated from the photos) ---------- */
+  var H = 0.9;          // rise from plaza to landing
+  var RAMP_W = 2.2;
+  var hx = RAMP_W / 2;
+  var Z0 = 1.4;         // landing depth in front of the facade
+  var RUN = 6.0;
+  var Z1 = Z0 + RUN;    // foot of the ramp
+  var WALL_H = 7.2;
+  var X_MIN = -6, X_MAX = 15.2;
+
+  /* ---------- textures ---------- */
+  var paverTex = canvasTex(512, 512, function (g, w, h) {
+    var r = rng(7);
+    g.fillStyle = '#8f9496'; g.fillRect(0, 0, w, h);
+    var bw = 64, bh = 32;
+    for (var row = 0; row < h / bh; row++) {
+      var off = (row % 2) * bw / 2;
+      for (var i = -1; i < w / bw + 1; i++) {
+        var x = i * bw + off, y = row * bh;
+        var v = 92 + Math.floor(r() * 36);
+        g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 5) + ')';
+        g.fillRect(x + 1.5, y + 1.5, bw - 3, bh - 3);
+        for (var k = 0; k < 14; k++) {
+          g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.2)';
+          g.fillRect(x + 2 + r() * (bw - 6), y + 2 + r() * (bh - 6), 2, 2);
+        }
+      }
+    }
+  }, 40, 40);
+
+  var TILE = 0.45;   // size of one ramp tile cell in metres
+  var rampTex = canvasTex(512, 512, function (g, w) {
+    var L = '#b6bcbc', D = '#4d5558', G = '#737a7c', s = w / 2;
+    function tri(p, col, striped) {
+      g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[2], p[3]); g.lineTo(p[4], p[5]); g.closePath();
+      g.fillStyle = col; g.fill();
+      if (striped) {
+        g.save(); g.clip();
+        g.strokeStyle = 'rgba(190,200,205,0.16)'; g.lineWidth = 2;
+        for (var yy = 0; yy < w; yy += 8) { g.beginPath(); g.moveTo(0, yy); g.lineTo(w, yy); g.stroke(); }
+        g.restore();
+      }
+      g.strokeStyle = G; g.lineWidth = 4; g.stroke();
+    }
+    // cell kinds: diag TL-BR gives UR + LL triangles, diag TR-BL gives UL + LR triangles
+    function cell(i, j, kind, c1, c2) {
+      var x = i * s, y = j * s;
+      if (kind === 'a') {
+        tri([x, y, x + s, y, x + s, y + s], c1, c1 === D);
+        tri([x, y, x, y + s, x + s, y + s], c2, c2 === D);
+      } else {
+        tri([x, y, x + s, y, x, y + s], c1, c1 === D);
+        tri([x + s, y, x + s, y + s, x, y + s], c2, c2 === D);
+      }
+    }
+    cell(0, 0, 'a', D, L);
+    cell(1, 0, 'b', D, L);
+    cell(0, 1, 'b', L, D);
+    cell(1, 1, 'a', L, D);
+  });
+
+  var stuccoTex = canvasTex(256, 256, function (g, w, h) {
+    var r = rng(21);
+    g.fillStyle = '#e4dbc7'; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 3200; i++) {
+      g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(120,105,80,0.16)';
+      g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
+    }
+  }, 7, 3);
+
+  var perfTex = canvasTex(128, 128, function (g, w, h) {
+    g.fillStyle = '#9c7656'; g.fillRect(0, 0, w, h);
+    for (var y = 0; y < h; y += 16) for (var x = 0; x < w; x += 16) {
+      var o = (y / 16) % 2 ? 8 : 0;
+      g.fillStyle = '#d6b18a';
+      g.beginPath(); g.arc(x + o + 4, y + 4, 3.2, 0, 6.283); g.fill();
+      g.fillStyle = '#7a5a40';
+      g.beginPath(); g.arc(x + o + 12, y + 12, 2.4, 0, 6.283); g.fill();
+    }
+  }, 2, 4);
+
+  var glassTex = canvasTex(256, 512, function (g, w, h) {
+    var gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#5d7a99'); gr.addColorStop(0.45, '#d8a679'); gr.addColorStop(0.7, '#b98a66'); gr.addColorStop(1, '#3a2c26');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    var r = rng(5);
+    g.fillStyle = 'rgba(48,36,32,0.75)';
+    for (var i = 0; i < 9; i++) {
+      var bw = 20 + r() * 40, bh = 40 + r() * 90;
+      g.fillRect(i * 30 + r() * 10, h * 0.62 - bh * 0.4, bw, bh);
+    }
+    g.fillStyle = 'rgba(30,22,20,0.8)'; g.fillRect(0, h * 0.74, w, h * 0.26);
+  }, 1, 1);
+  glassTex.wrapS = glassTex.wrapT = T.ClampToEdgeWrapping;
+
+  var signTex = canvasTex(512, 256, function (g, w, h) {
+    g.fillStyle = '#f4f5f4'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#c3c8c8'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = '#2d4752'; g.textBaseline = 'alphabetic';
+    g.font = '700 30px Arial, sans-serif'; g.textAlign = 'right'; g.fillText('SIT', w - 34, 62);
+    g.textAlign = 'left'; g.font = '700 72px Arial, sans-serif'; g.fillText('Lecture Hall', 34, 150);
+    g.fillStyle = '#d4584a'; g.font = '700 84px Arial, sans-serif'; g.fillText('09', 34, 232);
+  });
+  signTex.wrapS = signTex.wrapT = T.ClampToEdgeWrapping;
+
+  /* ---------- materials ---------- */
+  var mGranite = mat(0x1e2126, { roughness: 0.38 });
+  var mNosing = mat(0x484d54, { roughness: 0.5 });
+  var mLanding = mat(0xcfcbc4, { roughness: 0.4 });
+  var mWall = new T.MeshStandardMaterial({ map: stuccoTex, color: 0xffffff, roughness: 0.95 });
+  var mRed = mat(0x9b4638, { roughness: 0.75 });
+  var mPilaster = mat(0xb35c4f, { roughness: 0.8 });
+  var mFrame = mat(0x2a3338, { roughness: 0.5, metalness: 0.3 });
+  var mCanopy = mat(0xdad4c8, { roughness: 0.9 });
+  var mPanel = new T.MeshStandardMaterial({ map: perfTex, color: 0xffffff, roughness: 0.8 });
+  var mGlass = new T.MeshStandardMaterial({
+    map: glassTex, emissive: 0xffffff, emissiveMap: glassTex, emissiveIntensity: 0.55,
+    color: 0xffffff, roughness: 0.15, metalness: 0
+  });
+  var mRamp = new T.MeshStandardMaterial({ map: rampTex, color: 0xffffff, roughness: 0.85, side: T.DoubleSide });
+
+  /* ---------- ground ---------- */
+  var ground = new T.Mesh(new T.PlaneGeometry(128, 128), new T.MeshStandardMaterial({ map: paverTex, color: 0xffffff, roughness: 0.95 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.002, 10); ground.scale.set(1.9, 1.9, 1); paverTex.repeat.set(76, 76);
+  ground.receiveShadow = true; root.add(ground);
+
+  /* ---------- building ---------- */
+  boxE(X_MIN, X_MAX, 0, WALL_H, -9, 0, mWall);
+
+  // pilaster between glass and masonry
+  boxE(-1.45, -0.9, 0, WALL_H, 0, 0.28, mPilaster);
+
+  // podium and landing
+  boxE(X_MIN, X_MAX, 0, H, 0, Z0, [mGranite, mGranite, mLanding, mGranite, mGranite, mGranite]);
+  // dark skirting strip along the wall
+  boxE(-0.9, X_MAX, H, H + 0.1, 0, 0.03, mGranite);
+
+  // glass curtain wall with mullions and double door
+  var glass = new T.Mesh(new T.PlaneGeometry(-1.45 - X_MIN, WALL_H - H), mGlass);
+  glass.position.set((X_MIN - 1.45) / 2, (H + WALL_H) / 2, 0.06);
+  glass.receiveShadow = true; root.add(glass);
+  for (var gx = X_MIN; gx <= -1.45 + 0.01; gx += (-1.45 - X_MIN) / 5) boxE(gx - 0.04, gx + 0.04, H, WALL_H, 0.02, 0.12, mFrame);
+  for (var gy = H; gy <= WALL_H + 0.01; gy += 1.75) boxE(X_MIN, -1.45, gy - 0.04, gy + 0.04, 0.02, 0.12, mFrame);
+  // door frame and leaves
+  boxE(-4.55, -2.35, H, H + 0.07, 0.02, 0.14, mFrame);
+  boxE(-4.55, -4.48, H, H + 2.5, 0.02, 0.14, mFrame);
+  boxE(-2.42, -2.35, H, H + 2.5, 0.02, 0.14, mFrame);
+  boxE(-4.55, -2.35, H + 2.43, H + 2.5, 0.02, 0.14, mFrame);
+  boxE(-3.48, -3.42, H, H + 2.5, 0.02, 0.14, mFrame);
+  boxE(-4.2, -4.12, H + 0.95, H + 1.1, 0.14, 0.2, mFrame);
+
+  // windows with perforated copper screens
+  function win(cx, y0, w, h) {
+    boxE(cx - w / 2, cx + w / 2, y0, y0 + h, 0.0, 0.1, mFrame);
+    var pw = w - 0.16, ph = h - 0.16;
+    var p = new T.Mesh(new T.PlaneGeometry(pw, ph), mPanel);
+    p.position.set(cx, y0 + h / 2, 0.105); p.receiveShadow = true; root.add(p);
+    boxE(cx - w / 2, cx + w / 2, y0 + h * 0.62, y0 + h * 0.62 + 0.07, 0.0, 0.13, mFrame);
+  }
+  [2.1, 4.9, 7.7, 10.5, 13.3].forEach(function (x) { win(x, 2.3, 1.05, 2.5); });
+  [3.5, 6.3, 9.1, 11.9, 14.6].forEach(function (x) { win(x, 5.1, 0.55, 1.5); });
+  [2.1, 4.9, 7.7, 10.5, 13.3].forEach(function (x) { win(x, 5.1, 1.05, 1.5); });
+
+  // sign
+  var sign = new T.Mesh(new T.PlaneGeometry(1.3, 0.65), new T.MeshStandardMaterial({ map: signTex, roughness: 0.5 }));
+  sign.position.set(-0.05, H + 2.5, 0.02); sign.castShadow = true; root.add(sign);
+
+  // canopy and red columns
+  boxE(2.0, X_MAX + 0.3, WALL_H, WALL_H + 0.45, -0.2, 2.3, mCanopy);
+  boxE(2.0, X_MAX + 0.3, WALL_H - 0.3, WALL_H, 0.6, 1.3, mRed);
+  [3.0, 5.6, 8.2, 10.8, 13.4].forEach(function (x) {
+    var col = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, WALL_H - H, 36), mRed);
+    col.position.set(x, H + (WALL_H - H) / 2, 0.95); col.castShadow = true; col.receiveShadow = true; root.add(col);
+    var base = new T.Mesh(new T.CylinderGeometry(0.33, 0.33, 0.12, 36), mGranite);
+    base.position.set(x, H + 0.06, 0.95); base.castShadow = true; root.add(base);
+    var pipe = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, WALL_H - H, 12), mRed);
+    pipe.position.set(x + 0.4, H + (WALL_H - H) / 2, 0.95); pipe.castShadow = true; root.add(pipe);
+  });
+
+  /* ---------- tall block, end wall, landscape ---------- */
+  var BH = 10.6;
+  var brickTex = canvasTex(256, 256, function (g, w, h) {
+    var r = rng(11);
+    g.fillStyle = '#a5472f'; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 2600; i++) {
+      g.fillStyle = r() > 0.5 ? 'rgba(255,200,170,0.13)' : 'rgba(60,15,5,0.15)';
+      g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2);
+    }
+  }, 8, 4);
+  var mBrick = new T.MeshStandardMaterial({ map: brickTex, color: 0xffffff, roughness: 0.85 });
+  var mWhite = mat(0xe9e6df, { roughness: 0.8 });
+  var curtainTex = canvasTex(128, 128, function (g, w, h) {
+    var gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#5f8294'); gr.addColorStop(1, '#2b4350');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#182126'; g.lineWidth = 5; g.strokeRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(10, h - 10); g.lineTo(w - 10, 10); g.stroke();
+  }, 8, 4);
+  var mCurtain = new T.MeshStandardMaterial({ map: curtainTex, color: 0xffffff, roughness: 0.2, metalness: 0.5, emissive: 0x1a2d38, emissiveIntensity: 0.5 });
+
+  // left podium and tall glass-and-terracotta block
+  boxE(-24, X_MIN, 0, H, 0, Z0, [mGranite, mGranite, mLanding, mGranite, mGranite, mGranite]);
+  boxE(-24, X_MIN, 0, BH, -14, 0, mBrick);
+  var cwall = new T.Mesh(new T.PlaneGeometry(-X_MIN + 24, 6.9 - H), mCurtain);
+  cwall.position.set((-24 + X_MIN) / 2, (H + 6.9) / 2, 0.04); cwall.receiveShadow = true; root.add(cwall);
+  for (var mx = -24; mx <= X_MIN + 0.01; mx += 3) boxE(mx - 0.05, mx + 0.05, H, 6.9, 0.0, 0.1, mFrame);
+  boxE(-24, X_MIN, 6.85, 7.0, 0.0, 0.12, mFrame);
+  boxE(-24.3, X_MIN + 0.3, BH, BH + 0.45, -14.3, 0.4, mWhite);
+  [-12.6, -11.5, -10.4].forEach(function (x) { win(x, 8.0, 0.5, 1.7); });
+  var logoTex = canvasTex(512, 160, function (g, w, h) {
+    g.fillStyle = '#f4efe8';
+    [[-0.5, 0], [0, -0.35], [0.5, 0]].forEach(function (p) {
+      g.beginPath(); g.ellipse(60 + p[0] * 34, 80 + p[1] * 30, 11, 30, p[0] * 0.9, 0, 6.283); g.fill();
+    });
+    g.font = '700 96px Arial, sans-serif'; g.textBaseline = 'middle'; g.fillText('SIT', 118, 84);
+  });
+  logoTex.wrapS = logoTex.wrapT = T.ClampToEdgeWrapping;
+  var logo = new T.Mesh(new T.PlaneGeometry(3.4, 1.06), new T.MeshStandardMaterial({ map: logoTex, transparent: true, roughness: 0.6 }));
+  logo.position.set(-9.4, 8.7, 0.02); root.add(logo);
+
+  // low far-left wing
+  boxE(-38, -24, 0, 5.2, -10, 0, mBrick);
+  boxE(-38.3, -23.7, 5.2, 5.65, -10.3, 0.4, mWhite);
+  [-35.5, -32.5, -29.5, -26.5].forEach(function (x) { win(x, 1.6, 0.9, 2.2); });
+
+  // red end wall with balcony rail
+  boxE(X_MAX, X_MAX + 4.6, 0, WALL_H + 0.45, -9, 1.2, mBrick);
+  boxE(X_MAX, X_MAX + 4.6, 0, H, 1.2, 2.4, [mGranite, mGranite, mLanding, mGranite, mGranite, mGranite]);
+  for (var rx = X_MAX + 0.2; rx <= X_MAX + 4.5; rx += 0.6) boxE(rx - 0.02, rx + 0.02, H, H + 1.0, 2.3, 2.34, mWhite);
+  boxE(X_MAX, X_MAX + 4.6, H + 0.96, H + 1.02, 2.28, 2.36, mWhite);
+
+  // lawn, kerb, road
+  var lawnTex = canvasTex(256, 256, function (g, w, h) {
+    var r = rng(33); g.fillStyle = '#6f7f45'; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 2600; i++) {
+      var v = r();
+      g.fillStyle = v < 0.4 ? 'rgba(150,140,70,0.35)' : v < 0.8 ? 'rgba(60,95,45,0.35)' : 'rgba(215,120,160,0.7)';
+      var s = v > 0.8 ? 2.5 : 1.5;
+      g.fillRect(r() * w, r() * h, s, v > 0.8 ? s : s * 3);
+    }
+  }, 27, 3);
+  var lawn = new T.Mesh(new T.PlaneGeometry(110, 10), new T.MeshStandardMaterial({ map: lawnTex, color: 0xffffff, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  lawn.rotation.x = -Math.PI / 2; lawn.position.set(-8, 0.012, 23); lawn.receiveShadow = true; root.add(lawn);
+
+  var kerbTex = canvasTex(64, 8, function (g, w, h) {
+    g.fillStyle = '#e8e8e6'; g.fillRect(0, 0, w / 2, h);
+    g.fillStyle = '#1c1d1f'; g.fillRect(w / 2, 0, w / 2, h);
+  }, 55, 1);
+  var kerb = new T.Mesh(new T.BoxGeometry(110, 0.2, 0.6), new T.MeshStandardMaterial({ map: kerbTex, color: 0xffffff, roughness: 0.8 }));
+  kerb.position.set(-8, 0.1, 30.7); kerb.receiveShadow = true; root.add(kerb);
+
+  var asphaltTex = canvasTex(256, 256, function (g, w, h) {
+    var r = rng(44); g.fillStyle = '#3b3c3f'; g.fillRect(0, 0, w, h);
+    for (var i = 0; i < 3500; i++) {
+      g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.18)';
+      g.fillRect(r() * w, r() * h, 1.5, 1.5);
+    }
+  }, 40, 12);
+  var road = new T.Mesh(new T.PlaneGeometry(240, 60), new T.MeshStandardMaterial({ map: asphaltTex, color: 0xffffff, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  road.rotation.x = -Math.PI / 2; road.position.set(0, 0.014, 61); road.receiveShadow = true; root.add(road);
+  var mLine = mat(0xeeeeea, { roughness: 0.7 });
+  for (var di = -6; di <= 6; di++) {
+    var dash = new T.Mesh(new T.BoxGeometry(3.2, 0.02, 0.16), mLine);
+    dash.position.set(-8 + di * 9, 0.03, 42); dash.receiveShadow = true; root.add(dash);
+  }
+
+  // pine trees on the lawn
+  var mLeaf = mat(0x2f5d3a, { roughness: 1 });
+  var mTrunk = mat(0x5a4332, { roughness: 1 });
+  function tree(x, z, s, seed) {
+    var g = new T.Group(), r = rng(seed);
+    var trunk = new T.Mesh(new T.CylinderGeometry(0.07 * s, 0.1 * s, 1.4 * s, 8), mTrunk);
+    trunk.position.y = 0.7 * s; trunk.castShadow = true; g.add(trunk);
+    for (var i = 0; i < 6; i++) {
+      var c = new T.Mesh(new T.ConeGeometry((1.25 - i * 0.17) * s, 0.95 * s, 9), mLeaf);
+      c.position.y = (1.0 + i * 0.55) * s; c.rotation.y = r() * 6; c.rotation.z = (r() - 0.5) * 0.12;
+      c.castShadow = true; c.receiveShadow = true; g.add(c);
+    }
+    g.position.set(x, 0.01, z); g.rotation.y = r() * 6; root.add(g);
+  }
+  [[-30, 21, 0.95], [-24, 22.5, 1.1], [-17, 21, 1.0], [-10, 22.5, 0.9], [-3, 21.5, 1.1], [4, 22, 1.0], [10.5, 21, 1.1], [17, 22.5, 0.95], [23, 21.5, 1.05]]
+    .forEach(function (t, i) { tree(t[0], t[1], t[2], 100 + i); });
+
+  /* ---------- stairs ---------- */
+  function stairs(x0, x1, n, D) {
+    var R = H / n;
+    for (var m = 1; m < n; m++) {
+      var zEnd = Z0 + (n - m) * D;
+      boxE(x0, x1, 0, m * R, Z0, zEnd, mGranite);
+      boxE(x0, x1, m * R, m * R + 0.012, zEnd - 0.05, zEnd, mNosing);
+    }
+  }
+  stairs(hx, X_MAX, 6, 0.35);
+  stairs(-5.2, -hx, 4, 0.45);
+
+  /* ---------- ramp (solid wedge, tiled top and cheeks) ---------- */
+  (function () {
+    var len = Math.hypot(RUN, H);
+    var top = new T.BufferGeometry();
+    top.setAttribute('position', new T.BufferAttribute(new Float32Array([
+      -hx, 0, Z1, hx, 0, Z1, hx, H, Z0, -hx, H, Z0]), 3));
+    top.setAttribute('uv', new T.BufferAttribute(new Float32Array([
+      0, 0, RAMP_W / TILE / 2, 0, RAMP_W / TILE / 2, len / TILE / 2, 0, len / TILE / 2]), 2));
+    top.setIndex([0, 1, 2, 0, 2, 3]); top.computeVertexNormals();
+    var m1 = new T.Mesh(top, mRamp); m1.castShadow = true; m1.receiveShadow = true; root.add(m1);
+
+    function cheek(sign) {
+      var x = sign * hx, g = new T.BufferGeometry();
+      var pts = sign < 0 ? [[x, 0, Z1], [x, H, Z0], [x, 0, Z0]] : [[x, 0, Z1], [x, 0, Z0], [x, H, Z0]];
+      var pos = [], uv = [];
+      pts.forEach(function (p) { pos.push(p[0], p[1], p[2]); uv.push((Z1 - p[2]) / TILE / 2, p[1] / TILE / 2); });
+      g.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3));
+      g.setAttribute('uv', new T.BufferAttribute(new Float32Array(uv), 2));
+      g.computeVertexNormals();
+      var m = new T.Mesh(g, mRamp); m.castShadow = true; m.receiveShadow = true; root.add(m);
+    }
+    cheek(-1); cheek(1);
+  })();
+
+  /* ---------- wheelchair user ---------- */
+  var chair = new T.Group(); root.add(chair);
+  var wheels = [];
+  (function () {
+    var fr = mat(0x2a2e33, { roughness: 0.5, metalness: 0.3 });
+    var tyre = mat(0x16181a, { roughness: 0.9 });
+    var skin = mat(0xc49a78), shirt = mat(0x3f7fa0), pants = mat(0x2d3748);
+    function add(geo, m, x, y, z, parent) {
+      var mesh = new T.Mesh(geo, m); mesh.position.set(x, y, z); mesh.castShadow = true; (parent || chair).add(mesh); return mesh;
+    }
+    [-0.3, 0.3].forEach(function (x) {
+      var w = new T.Group(); w.position.set(x, 0.3, 0.06); chair.add(w);
+      var rim = new T.Mesh(new T.TorusGeometry(0.3, 0.025, 8, 36), tyre); rim.rotation.y = Math.PI / 2; rim.castShadow = true; w.add(rim);
+      for (var i = 0; i < 3; i++) {
+        var sp = new T.Mesh(new T.BoxGeometry(0.01, 0.6, 0.012), fr); sp.rotation.x = i * Math.PI / 3; w.add(sp);
+      }
+      var hub = new T.Mesh(new T.CylinderGeometry(0.035, 0.035, 0.05, 12), fr); hub.rotation.z = Math.PI / 2; w.add(hub);
+      wheels.push(w);
+    });
+    [-0.22, 0.22].forEach(function (x) {
+      add(new T.SphereGeometry(0.07, 12, 10), tyre, x, 0.07, -0.5);
+      add(new T.BoxGeometry(0.03, 0.03, 0.62), fr, x, 0.46, -0.12);       // side frame
+      add(new T.BoxGeometry(0.03, 0.34, 0.03), fr, x, 0.3, -0.45);        // caster fork
+    });
+    add(new T.BoxGeometry(0.46, 0.04, 0.42), fr, 0, 0.5, 0.0);            // seat
+    add(new T.BoxGeometry(0.46, 0.38, 0.03), fr, 0, 0.72, 0.22);          // back
+    add(new T.BoxGeometry(0.4, 0.02, 0.16), fr, 0, 0.18, -0.6);           // footrest
+    [-0.1, 0.1].forEach(function (x) {
+      add(new T.BoxGeometry(0.13, 0.12, 0.44), pants, x, 0.58, -0.04);    // thigh
+      add(new T.BoxGeometry(0.11, 0.4, 0.11), pants, x, 0.38, -0.3);      // shin
+      add(new T.BoxGeometry(0.1, 0.05, 0.2), mGranite, x, 0.2, -0.38);    // foot
+    });
+    add(new T.BoxGeometry(0.34, 0.5, 0.2), shirt, 0, 0.9, 0.12);          // torso
+    add(new T.SphereGeometry(0.11, 18, 14), skin, 0, 1.28, 0.1);          // head
+    [-0.22, 0.22].forEach(function (x) {
+      var arm = add(new T.BoxGeometry(0.08, 0.08, 0.36), shirt, x, 0.98, -0.08); arm.rotation.x = 0.35;
+    });
+  })();
+
+  var CH_START = Z1 + 2.8, CH_END = Z0 + 0.7, CH_SPEED = 0.8, CH_PAUSE = 2.6;
+  var chZ = CH_START, chWait = 0, slopeAng = Math.atan2(H, RUN);
+  function placeChair() {
+    var u = Math.min(1, Math.max(0, (Z1 - chZ) / RUN));
+    var y = H * u;
+    // ease the pitch over the first and last half metre of the ramp
+    var ease = Math.min(1, Math.max(0, (Z1 - chZ + 0.5) / 1.0)) * Math.min(1, Math.max(0, (chZ - Z0 + 0.5) / 1.0));
+    chair.position.set(0, y, chZ);
+    chair.rotation.x = slopeAng * ease;
+  }
+  placeChair();
+
+  /* ---------- dimension overlay ---------- */
+  var dimGroup = new T.Group(); scene.add(dimGroup);
+  var lineMat = new T.LineBasicMaterial({ color: 0xff7a4d, depthTest: false, transparent: true });
+  var dotMat = new T.MeshBasicMaterial({ color: 0xff7a4d, depthTest: false, transparent: true });
+  var dimLabels = [];
+  function dim(a, b, text) {
+    var l = new T.Line(new T.BufferGeometry().setFromPoints([a, b]), lineMat); l.renderOrder = 999; dimGroup.add(l);
+    [a, b].forEach(function (p) {
+      var d = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), dotMat); d.position.copy(p); d.renderOrder = 999; dimGroup.add(d);
+    });
+    addLabel(a.clone().add(b).multiplyScalar(0.5), text);
+  }
+  function addLabel(pos, text) {
+    var el = document.createElement('div'); el.className = 'dim'; el.textContent = text; labelsEl.appendChild(el);
+    dimLabels.push({ el: el, pos: pos });
+  }
+  dim(new T.Vector3(hx + 0.25, 0, Z0 + 0.02), new T.Vector3(hx + 0.25, H, Z0 + 0.02), 'Rise ≈ ' + H.toFixed(1) + ' m');
+  dim(new T.Vector3(-hx - 0.3, 0.03, Z0), new T.Vector3(-hx - 0.3, 0.03, Z1), 'Run ≈ ' + RUN.toFixed(1) + ' m');
+  dim(new T.Vector3(-hx, 0.03, Z1 + 0.6), new T.Vector3(hx, 0.03, Z1 + 0.6), 'Width ≈ ' + RAMP_W.toFixed(1) + ' m');
+  addLabel(new T.Vector3(0, H * 0.5 + 0.9, (Z0 + Z1) / 2), 'Slope ≈ 1:' + (RUN / H).toFixed(1) + ' (' + Math.round(H / RUN * 100) + '%)');
+
+  /* ---------- lights ---------- */
+  var hemi = new T.HemisphereLight(0xcfe0ff, 0x8d8272, 0.75); scene.add(hemi);
+  var sun = new T.DirectionalLight(0xffe2bd, 1.25);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.camera.left = -40; sun.shadow.camera.right = 40; sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
+  sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
+  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
+  sun.target.position.set(-8, 1, 4);
+  scene.add(sun); scene.add(sun.target);
+
+  var sunSlider = document.getElementById('sun'), sunOut = document.getElementById('sunOut');
+  function setSun() {
+    var t = sunSlider.value / 100;
+    var el = (8 + Math.sin(Math.PI * t) * 52) * Math.PI / 180;
+    var az = (-78 + 156 * t) * Math.PI / 180;
+    var dir = new T.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    sun.position.copy(sun.target.position).addScaledVector(dir, 70);
+    var warm = new T.Color(0xffa860), hot = new T.Color(0xfff1de);
+    sun.color.copy(warm).lerp(hot, Math.min(1, Math.sin(el) * 1.6));
+    sun.intensity = 0.9 + Math.sin(el) * 0.7;
+    var hr = 7 + 10 * t, h = Math.floor(hr), m = Math.round((hr - h) * 60);
+    if (m === 60) { h += 1; m = 0; }
+    var ap = h >= 12 ? 'pm' : 'am', h12 = h % 12 === 0 ? 12 : h % 12;
+    sunOut.textContent = h12 + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
+  }
+  sunSlider.addEventListener('input', setSun);
+  setSun();
+
+  /* ---------- theme sync ---------- */
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function syncTheme() {
+    var cs = getComputedStyle(document.documentElement);
+    var c = cs.getPropertyValue('--sky-bot').trim();
+    if (c) scene.fog.color.set(c).convertSRGBToLinear();
+    var dt = document.documentElement.getAttribute('data-theme');
+    var dark = dt ? dt === 'dark' : mq.matches;
+    renderer.toneMappingExposure = dark ? 0.82 : 1.0;
+  }
+  syncTheme();
+  if (mq.addEventListener) mq.addEventListener('change', syncTheme);
+  new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  /* ---------- camera and controls ---------- */
+  var PRESETS = {
+    building: { theta: -0.5, phi: 1.2, r: 50, t: [-6, 3, 2] },
+    ramp: { theta: -0.62, phi: 1.1, r: 19, t: [2.2, 1.5, 3.4] },
+    front: { theta: 0, phi: 1.42, r: 52, t: [-8, 4, 4] },
+    side: { theta: -1.45, phi: 1.4, r: 36, t: [0, 2, 2] },
+    top: { theta: 0, phi: 0.05, r: 55, t: [-8, 0, 3] }
+  };
+  var cur = { theta: 0, phi: 1, r: 19, t: new T.Vector3() };
+  var goal = { theta: 0, phi: 1, r: 19, t: new T.Vector3() };
+  var aspectBoost = 1;
+  var activeView = 'building';
+
+  function setView(name, instant) {
+    var p = PRESETS[name]; activeView = name;
+    goal.theta = p.theta; goal.phi = p.phi; goal.r = p.r * aspectBoost; goal.t.set(p.t[0], p.t[1], p.t[2]);
+    if (instant || reduceMotion) { cur.theta = goal.theta; cur.phi = goal.phi; cur.r = goal.r; cur.t.copy(goal.t); }
+    document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.view === name)); });
+  }
+  function clearActive() {
+    activeView = null;
+    document.querySelectorAll('[data-view]').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+  }
+  document.querySelectorAll('[data-view]').forEach(function (b) {
+    b.addEventListener('click', function () { setView(b.dataset.view); setDims(b.dataset.view === 'ramp'); });
+  });
+
+  function clampGoal() {
+    goal.phi = Math.min(Math.PI / 2 - 0.02, Math.max(0.04, goal.phi));
+    goal.r = Math.min(90, Math.max(4, goal.r));
+    goal.t.x = Math.min(45, Math.max(-45, goal.t.x));
+    goal.t.z = Math.min(40, Math.max(-20, goal.t.z));
+    goal.t.y = Math.min(8, Math.max(0, goal.t.y));
+  }
+  function applyCam() {
+    var s = Math.sin(cur.phi), c = Math.cos(cur.phi);
+    camera.position.set(cur.t.x + cur.r * s * Math.sin(cur.theta), cur.t.y + cur.r * c, cur.t.z + cur.r * s * Math.cos(cur.theta));
+    camera.lookAt(cur.t);
+  }
+
+  function panBy(dx, dy) {
+    var k = goal.r * 0.0017;
+    var right = new T.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    var up = new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    goal.t.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+    clampGoal(); clearActive();
+  }
+  function rotateBy(dx, dy) {
+    goal.theta -= dx * 0.006; goal.phi -= dy * 0.006; clampGoal(); clearActive();
+  }
+
+  var pts = new Map(), prevDist = 0, prevMid = null;
+  function twoState() {
+    var a = Array.from(pts.values());
+    return { d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), m: { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2 } };
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    canvas.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { var s = twoState(); prevDist = s.d; prevMid = s.m; }
+    canvas.focus({ preventScroll: true });
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = pts.get(e.pointerId); if (!p) return;
+    var dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pts.size === 1) {
+      if ((e.buttons & 2) || e.shiftKey) panBy(dx, dy); else rotateBy(dx, dy);
+    } else if (pts.size === 2) {
+      var s = twoState();
+      if (prevDist > 0) { goal.r /= s.d / prevDist; clampGoal(); clearActive(); }
+      if (prevMid) panBy(s.m.x - prevMid.x, s.m.y - prevMid.y);
+      prevDist = s.d; prevMid = s.m;
+    }
+  });
+  function endPointer(e) { pts.delete(e.pointerId); prevDist = 0; prevMid = null; if (pts.size === 2) { var s = twoState(); prevDist = s.d; prevMid = s.m; } }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault(); goal.r *= Math.exp(e.deltaY * 0.0011); clampGoal(); clearActive();
+  }, { passive: false });
+  canvas.addEventListener('keydown', function (e) {
+    var used = true;
+    if (e.key === 'ArrowLeft') goal.theta += 0.12;
+    else if (e.key === 'ArrowRight') goal.theta -= 0.12;
+    else if (e.key === 'ArrowUp') goal.phi -= 0.08;
+    else if (e.key === 'ArrowDown') goal.phi += 0.08;
+    else if (e.key === '+' || e.key === '=') goal.r *= 0.9;
+    else if (e.key === '-') goal.r *= 1.1;
+    else used = false;
+    if (used) { e.preventDefault(); clampGoal(); clearActive(); }
+  });
+
+  /* ---------- toggles ---------- */
+  var tgChair = document.getElementById('tgChair'), tgDims = document.getElementById('tgDims');
+  function setDims(on) { tgDims.setAttribute('aria-pressed', String(on)); dimGroup.visible = on; labelsEl.style.display = on ? '' : 'none'; }
+  setDims(false);
+  function flip(btn) { var on = btn.getAttribute('aria-pressed') !== 'true'; btn.setAttribute('aria-pressed', String(on)); return on; }
+  tgChair.addEventListener('click', function () { chair.visible = flip(tgChair); });
+  tgDims.addEventListener('click', function () {
+    var on = flip(tgDims); dimGroup.visible = on; labelsEl.style.display = on ? '' : 'none';
+  });
+  if (reduceMotion) { chair.visible = false; tgChair.setAttribute('aria-pressed', 'false'); }
+
+  /* ---------- sizing ---------- */
+  var W = 1, Hh = 1;
+  function resize() {
+    W = Math.max(1, stage.clientWidth); Hh = Math.max(1, stage.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(W, Hh, false);
+    camera.aspect = W / Hh; camera.updateProjectionMatrix();
+    var nb = Math.min(2.2, Math.max(1, 1.15 / camera.aspect));
+    if (Math.abs(nb - aspectBoost) > 0.01) {
+      var ratio = nb / aspectBoost; aspectBoost = nb;
+      goal.r = Math.min(90, goal.r * ratio); cur.r = Math.min(90, cur.r * ratio);
+    }
+  }
+  new ResizeObserver(resize).observe(stage);
+  resize();
+  setView('building', true);
+
+  /* ---------- loop ---------- */
+  var last = performance.now(), v3 = new T.Vector3();
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000); last = now;
+    var k = reduceMotion ? 1 : 1 - Math.exp(-dt * 9);
+    cur.theta += (goal.theta - cur.theta) * k;
+    cur.phi += (goal.phi - cur.phi) * k;
+    cur.r += (goal.r - cur.r) * k;
+    cur.t.lerp(goal.t, k);
+    applyCam();
+
+    if (chair.visible) {
+      if (chWait > 0) { chWait -= dt; if (chWait <= 0) { chZ = CH_START; } }
+      else {
+        var step = CH_SPEED * dt; chZ -= step;
+        wheels.forEach(function (w) { w.rotation.x -= step / 0.3; });
+        if (chZ <= CH_END) { chZ = CH_END; chWait = CH_PAUSE; }
+      }
+      placeChair();
+    }
+
+    renderer.render(scene, camera);
+
+    if (dimGroup.visible) {
+      for (var i = 0; i < dimLabels.length; i++) {
+        var L = dimLabels[i]; v3.copy(L.pos).project(camera);
+        if (v3.z > 1 || v3.z < -1) { L.el.style.visibility = 'hidden'; continue; }
+        L.el.style.visibility = 'visible';
+        L.el.style.transform = 'translate(' + ((v3.x * 0.5 + 0.5) * W) + 'px,' + ((-v3.y * 0.5 + 0.5) * Hh) + 'px) translate(-50%,-50%)';
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+
+<script>(function(){var src="<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<title>Lecture Hall 09 ramp safety test<\/title>\n<meta name=\"claude:search\" content=\"A 2D wheelchair ramp slope simulator for Lecture Hall 09. Adjust rise, length and width, add a middle landing, then watch an animated student in a wheelchair try the ramp.\">\n<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap\">\n<style>\n:root{--bg:#eceff0;--fg:#1b2225;--panel:#fff;--line:#c5ced2;--accent:#a8412f;--on:#fff;--ok:#1f7a45;--warn:#9a6400;--bad:#b3261e;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}\n@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111619;--fg:#e8ecee;--panel:#1a2125;--line:#344248;--accent:#e8927f;--on:#1a0f0c;--ok:#69d394;--warn:#f0bd55;--bad:#ff8a80;color-scheme:dark}}\n:root[data-theme=dark]{--bg:#111619;--fg:#e8ecee;--panel:#1a2125;--line:#344248;--accent:#e8927f;--on:#1a0f0c;--ok:#69d394;--warn:#f0bd55;--bad:#ff8a80;color-scheme:dark}\nbody{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 Inter,system-ui,sans-serif}\nmain{max-width:960px;margin:auto;padding:2px;display:grid;gap:12px}\nh1{margin:0;font:600 22px 'Space Grotesk',system-ui,sans-serif}\ncanvas{width:100%;height:250px;background:var(--panel);border:1px solid var(--line);border-radius:10px;display:block}\n.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}\nlabel{display:block}input[type=range]{width:100%;accent-color:var(--accent)}\n.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}\nbutton{font:600 14px Inter,system-ui,sans-serif;min-height:42px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}\n#go{background:var(--accent);color:var(--on)}\n#out{border:2px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--panel)}\n#out b{font-size:17px}\n<\/style><\/head><body><main>\nSide view (length unrolled)<canvas id=\"c\" role=\"img\" aria-label=\"Side view\"><\/canvas>Top view<canvas id=\"top\" role=\"img\" aria-label=\"Top view\"><\/canvas>\n<div class=\"ctl\">\n<label>Ramp height: <b id=\"vh\"><\/b><input id=\"h\" type=\"range\" min=\"0.2\" max=\"1.5\" step=\"0.05\" value=\"0.9\"><\/label>\n<label>Total sloped length: <b id=\"vl\"><\/b><input id=\"l\" type=\"range\" min=\"2\" max=\"20\" step=\"0.1\" value=\"6\"><\/label>\n<label>Width: <b id=\"vw\"><\/b><input id=\"w\" type=\"range\" min=\"0.7\" max=\"2.4\" step=\"0.05\" value=\"2.2\"><\/label>\n<label>Top of ramp to danger zone: <b id=\"vd\"><\/b><input id=\"d\" type=\"range\" min=\"3\" max=\"30\" step=\"0.5\" value=\"10\"><\/label>\n<label>Hand braking: <b id=\"vb\"><\/b><input id=\"b\" type=\"range\" min=\"0\" max=\"2\" step=\"0.1\" value=\"0\"><\/label>\n<label>Ramp shape<br><select id=\"shape\" style=\"min-height:40px;width:100%\"><option value=\"s\">Straight<\/option><option value=\"L\">L-shaped (turn halfway)<\/option><\/select><\/label>\n<\/div>\n<div class=\"row\"><button id=\"go\">Let him roll down<\/button><button id=\"fix\">Set length to 12 \u00d7 height<\/button><button id=\"reset\">Reset<\/button><label style=\"display:flex;gap:6px\"><input id=\"mid\" type=\"checkbox\">Middle landing (straight only)<\/label><\/div>\n<div id=\"out\" aria-live=\"polite\"><\/div>\n<div>Gravity is taken as 9.775 m/s\u00b2, an estimate for the Shaggar / Addis Ababa area (about 9\u00b0 N, 2,300 m). Rolling resistance 0.015 is assumed; air drag and steering are ignored. Missing the turn above 1.5 m/s is an illustrative rule. Slope limits follow US ADA guidelines.<\/div>\n<\/main>\n<script>\nconst G=9.775,C=.015,$=id=>document.getElementById(id),c=$('c'),tc=$('top');let g=c.getContext('2d');\nlet H,L,Wd,D,B,M,bend,T,x=2,v=0,vmax=0,t=0,spin=0,state='idle',last=0;\nlet rot=0,turned=false,at=0;\nfunction read(){rot=0;turned=false;H=+$('h').value;L=+$('l').value;Wd=+$('w').value;D=+$('d').value;B=+$('b').value;bend=$('shape').value==='L';M=bend||$('mid').checked;T=Math.max(1.5,Wd);$('mid').disabled=bend;\n$('vh').textContent=H.toFixed(2)+' m';$('vl').textContent=L.toFixed(1)+' m';$('vw').textContent=Wd.toFixed(2)+' m';$('vd').textContent=D.toFixed(1)+' m';$('vb').textContent=B?B.toFixed(1)+' m/s\u00b2':'none';\nx=2;v=vmax=0;state='idle';verdict()}\nconst gap=()=>bend?T:1.5,foot=()=>2+L+(M?gap():0),limit=()=>2+D;\nfunction pts(){const e=Math.max(foot(),limit())+4;return M?[[0,H],[2,H],[2+L/2,H/2],[2+L/2+gap(),H/2],[foot(),0],[e,0]]:[[0,H],[2,H],[foot(),0],[e,0]]}\nfunction yAt(X){const p=pts();for(let i=1;i<p.length;i++)if(X<=p[i][0]){const a=p[i-1],b=p[i];return a[1]+(b[1]-a[1])*(X-a[0])/(b[0]-a[0])}return 0}\nfunction verdict(msg){const s=H/L,is=[],need=bend?L/2+T:L+(M?1.5:0)+1.5,rise=M?H/2:H;\nif(s>1/12+1e-4)is.push('Too steep: 1:12 needs '+(H*12).toFixed(1)+' m of slope.');\nif(rise>.761)is.push('One run drops more than 0.76 m. Add a landing.');\nif(Wd<.915)is.push('Narrower than 0.915 m.');\nif(need>D+1e-6)is.push(`Needs ${need.toFixed(1)} m ahead but only ${D.toFixed(1)} m is available.`+(bend?'':(L/2+T<=D?' An L shape would fit.':' Even an L shape does not fit.')));\nconst col=is.length?'bad':'ok';$('out').style.borderColor=`var(--${col})`;\n$('out').innerHTML=`<b style=\"color:var(--${col})\">${msg||(is.length?'Design has problems':'Design passes these checks')}<\/b><br>Slope 1:${(1/s).toFixed(1)} \u00b7 speed ${v.toFixed(1)} m/s \u00b7 top speed ${vmax.toFixed(1)} m/s${is.length?'<br>'+is.join('<br>'):''}`}\nfunction step(dt){const corner=2+L/2+T/2;\nif(state==='turn'){rot=Math.min(Math.PI/2,rot+dt*1.4);if(rot===Math.PI/2){state='go';turned=true}return}\nif(state!=='go')return;\nif(turned&&x<corner+T/2)v=Math.max(v,.6);\nconst th=Math.atan((yAt(x)-yAt(x+.62))/.62),a=G*Math.sin(th)-C*G*Math.cos(th)-B;\nv=Math.max(0,v+a*dt);x+=v*dt;spin+=v*dt/.3;vmax=Math.max(vmax,v);\nlet msg=turned?'Rolling down the second ramp\u2026':'Rolling\u2026';\nif(bend&&!turned&&x>=corner){at=v;x=corner;v=0;state='turn';verdict('He stops on the landing and turns 90\u00b0.');return}\nif(!bend&&x+.7>=limit()){x=limit()-.7;msg=`He entered the danger zone at ${v.toFixed(1)} m/s.`;state='hit'}\nelse if(bend&&state==='go'&&x>=foot()+3){msg=`He reached the end of the second leg at ${v.toFixed(1)} m/s. Brake before this point.`;state='end'}\nelse if(v<.02&&t>0&&a<=0){msg=x<=2.01?'Braking is too strong for him to start.':'He stopped safely before the danger zone.';state='end'}\nif(turned&&at>1.5)msg+=` Warning: he reached the landing at ${at.toFixed(1)} m/s, likely too fast to stop and turn in real life.`;\nverdict(msg)}\nfunction line(a,w,col){g.strokeStyle=col;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.beginPath();a.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke()}\nfunction dot(X,Y,r,col,ring){g.beginPath();g.arc(X,Y,r,0,7);if(ring){g.strokeStyle=col;g.lineWidth=ring;g.stroke()}else{g.fillStyle=col;g.fill()}}\nfunction guy(fg){const skin='#8a5a3c',hard=state==='go'&&v>2,arm=0;\ndot(0,.31,.3,fg,.05);for(let i=0;i<3;i++){const a=i*Math.PI/3-spin;line([[-.28*Math.cos(a),.31-.28*Math.sin(a)],[.28*Math.cos(a),.31+.28*Math.sin(a)]],.015,fg)}\ndot(.62,.1,.09,fg,.04);\nline([[-.2,.95],[-.12,.5],[.4,.5],[.62,.12]],.04,fg);\nline([[-.16,.75],[-.2,1.02]],.2,'#3f6f5a');\nline([[-.02,.6],[.36,.63],[.5,.22],[.64,.22]],.13,'#34517a');\nline([[-.02,.62],[hard?.06:-.02,1.08]],.22,'#d9a520');\nconst hx=hard?.1:.01,hy=1.32;dot(hx,hy,.14,skin);dot(hx-.02,hy+.07,.12,'#1c1410');dot(hx+.08,hy+.01,.017,'#1c1410');\nline([[hx+.05,hy-.06],[hx+.11,hy-(!hard?.045:.07)]],.015,'#1c1410');\nline([[0,1],[-.08+arm/2,.78],[.04+arm,.6]],.075,skin);\nif(hard)for(let i=0;i<2;i++)dot(hx+.2+i*.06,hy+.1-((t*.6+i*.5)%1)*.2,.025,'#4aa8e0')}\nfunction fit(cv){const r=devicePixelRatio||1,W=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(W*r)){cv.width=W*r;cv.height=h*r}g=cv.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,h);return[W,h]}\nfunction hatch(X,Y,w,h){g.save();g.beginPath();g.rect(X,Y,w,h);g.fillStyle='rgba(210,40,30,.18)';g.fill();g.clip();for(let i=-h;i<w;i+=14)line([[X+i,Y+h],[X+i+h,Y]],3,'#d2281e');g.restore()}\nfunction draw(){const css=getComputedStyle(document.documentElement),fg=css.getPropertyValue('--fg'),ac=css.getPropertyValue('--accent');\nlet[W,h]=fit(c);if(!W)return;const p=pts(),end=Math.max(limit()+2,bend?foot()+3.5:foot()+1);let S=Math.min((W-20)/end,100),cam=0;\nif(W<600&&state!=='idle'){S=Math.max(S,55);cam=Math.max(0,Math.min(end-(W-20)/S,x-W/S/2))}\ng.save();g.translate(10-cam*S,h-30);g.scale(S,-S);g.fillStyle='#8b9599';g.beginPath();g.moveTo(0,-.1);p.forEach(q=>g.lineTo(...q));g.lineTo(p.at(-1)[0],-.1);g.fill();line(p,.05,ac);\nif(!bend)hatch(limit(),0,3,1.6);\ng.save();g.translate(x,yAt(x));g.rotate(Math.atan((yAt(x+.62)-yAt(x))/.62));g.scale(state==='turn'?1-.8*Math.sin(2*rot):1,1);guy(fg);g.restore();g.restore();\n[W,h]=fit(tc);const corner=2+L/2+T/2,side=bend?L/2+T+3:0;\nconst k=Math.min((W-20)/(Math.max(limit()+2,bend?corner+T:foot()+1)),(h-30)/(Math.max(side,Wd+2)));\ng.save();g.translate(10,15);g.scale(k,k);g.fillStyle='#8b9599';\ng.fillRect(0,0,2,Wd);\nif(bend){g.fillRect(2,0,L/2,Wd);g.fillRect(2+L/2,0,T,T);g.fillRect(2+L/2,T,T,L/2)}else g.fillRect(2,0,L+(M?1.5:0),Wd);\ng.fillStyle=ac;g.fillRect(1.9,0,.2,Wd);\nhatch(limit(),0,2,Math.max(side,Wd+2));\nlet px=x,py=Wd/2;if(turned){px=corner;py=Wd/2+Math.max(0,x-corner)}\ng.translate(px,py);g.rotate(rot);const z=Math.max(1,18/k);g.scale(z,z);\nline([[-.25,-.34],[.3,-.34]],.08,fg);line([[-.25,.34],[.3,.34]],.08,fg);\nline([[0,0],[.45,0]],.3,'#34517a');dot(0,0,.24,'#d9a520');dot(.05,0,.13,'#1c1410');g.restore();\ng.fillStyle=fg;g.font='600 12px Inter,system-ui';g.fillText('Red stripes: danger zone, '+D.toFixed(1)+' m from the ramp top',10,h-4)}\n$('go').onclick=()=>{read();state='go';t=0;verdict('Rolling\u2026')};\n$('fix').onclick=()=>{$('l').value=Math.ceil(+$('h').value*120-1e-6)/10;read()};\n$('reset').onclick=()=>{for(const[i,n]of[['h',.9],['l',6],['w',2.2],['d',10],['b',0]])$(i).value=n;$('shape').value='s';$('mid').checked=false;read()};\n['h','l','w','d','b','shape','mid'].forEach(i=>$(i).oninput=read);\nfunction loop(n){const dt=Math.min(.05,(n-last)/1000||0);last=n;t+=dt;step(dt);draw();requestAnimationFrame(loop)}\nread();requestAnimationFrame(loop);\n<\/script><\/body><\/html>\n",f,p=document.querySelector('.page'),els=[p.querySelector('.stage'),p.querySelector('.bar'),p.querySelector('.hint')],m2=document.getElementById('m2'),m3=document.getElementById('m3');
+function set(two){if(two&&!f){f=document.createElement('iframe');f.title='2D ramp safety test';f.style.cssText='flex:1;min-height:1000px;border:0;width:100%';f.onload=function(){var t=document.documentElement.getAttribute('data-theme');if(t)f.contentDocument.documentElement.setAttribute('data-theme',t)};f.srcdoc=src;p.appendChild(f)}
+els.forEach(function(e){e.style.display=two?'none':''});if(f)f.style.display=two?'':'none';m2.setAttribute('aria-pressed',two);m3.setAttribute('aria-pressed',!two)}
+m2.onclick=function(){set(true)};m3.onclick=function(){set(false)}})();</script>
+</body></html>
